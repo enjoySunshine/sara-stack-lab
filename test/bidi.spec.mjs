@@ -131,6 +131,63 @@ describe('bidi.mjs', function() {
                 let glyphIndexes = bidiThai.getTextGlyphs('ลล');
                 assert.deepEqual(glyphIndexes, [352]);
             });
+
+            it('should decompose SARA AM and compose the tone mark with NIKHAHIT', () => {
+                // NO NU + MAI THO + SARA AM: SARA AM (367) decomposes into
+                // NIKHAHIT (389) + SARA AA (366); the MAI THO (385) and
+                // NIKHAHIT then ligate into nikhahit_maiThothai (453).
+                assert.deepEqual(bidiThai.getTextGlyphs('น้ำ'), [341, 453, 366]);
+                // MAI TRI -> nikhahit_maiTrithai (455)
+                assert.deepEqual(bidiThai.getTextGlyphs('น๊ำ'), [341, 455, 366]);
+                // MAI CHATTAWA -> nikhahit_maiChattawathai (449)
+                assert.deepEqual(bidiThai.getTextGlyphs('น๋ำ'), [341, 449, 366]);
+            });
+
+            it('should leave SARA AM untouched without a preceding tone mark', () => {
+                // No tone mark to compose with: the SARA AM composite glyph
+                // already matches the decomposed rendering, so it is kept.
+                assert.deepEqual(bidiThai.getTextGlyphs('นำ'), [341, 367]);
+            });
+
+            it('should not touch a tone mark that has no NIKHAHIT to stack on', () => {
+                assert.deepEqual(bidiThai.getTextGlyphs('น้'), [341, 385]);
+                // MAI EK + SARA AA is already split, so nothing changes.
+                assert.deepEqual(bidiThai.getTextGlyphs('น่า'), [341, 384, 366]);
+            });
+
+            it('should place the stacked mark above the circle and keep SARA AA separate', () => {
+                // Display-space bounding boxes (y grows downward), measured at
+                // font size 1000 (unitsPerEm). The stacked mark is one glyph
+                // reaching y = -1017 and SARA AA always starts at x = 636.
+                const displayBox = glyphs => {
+                    let x = 0;
+                    const boxes = glyphs.map(glyph => {
+                        const box = glyph.getBoundingBox();
+                        const shifted = { x1: box.x1 + x, y1: box.y1, x2: box.x2 + x, y2: box.y2 };
+                        x += glyph.advanceWidth;
+                        return [
+                            Math.round(shifted.x1), Math.round(-shifted.y2),
+                            Math.round(shifted.x2), Math.round(-shifted.y1)
+                        ];
+                    });
+                    return { boxes, width: x };
+                };
+
+                const water = displayBox(thaiFont.stringToGlyphs('น้ำ'));
+                assert.deepEqual(water.boxes[1], [324, -1017, 592, -608]);
+                assert.deepEqual(water.boxes[2], [636, -559, 960, 0]);
+                assert.equal(water.width, 1038);
+
+                const tri = displayBox(thaiFont.stringToGlyphs('น๊ำ'));
+                assert.deepEqual(tri.boxes[1], [292, -1017, 637, -608]);
+                assert.deepEqual(tri.boxes[2], [636, -559, 960, 0]);
+                assert.equal(tri.width, 1038);
+
+                const chatta = displayBox(thaiFont.stringToGlyphs('น๋ำ'));
+                assert.deepEqual(chatta.boxes[1], [344, -1017, 572, -608]);
+                assert.deepEqual(chatta.boxes[2], [636, -559, 960, 0]);
+                assert.equal(chatta.width, 1038);
+            });
         });
 
         describe('thai contexts', function () {
